@@ -1,0 +1,12 @@
+{
+  "addons": {
+    "vault-links@personal": {
+      "updates": [
+        {
+          "version": "1.0.0",
+          "update_link": "https://github.com/P1P0S/vault-links-extension/releases/download/v1.0.0/vault-links-1.0.0.xpi"
+        }
+      ]
+    }
+  }
+}
