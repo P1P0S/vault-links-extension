@@ -13,6 +13,8 @@
   const toastRegion = document.querySelector('#toast-region');
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
+  const coarseQuery = window.matchMedia('(pointer: coarse)');
+  const isTouch = () => coarseQuery.matches;
 
   const session = {
     vault: null,
@@ -177,14 +179,18 @@
     warning: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z'
   };
 
-  const TOAST_GAP = 6;
-  const TOAST_PEEK = 8;
+  const TOAST_GAP_REM = 0.375;
+  const TOAST_PEEK_REM = 0.5;
   let toastsExpanded = false;
 
   function layoutToasts() {
     const list = [...toastRegion.querySelectorAll('.toast:not(.leaving)')];
     const n = list.length;
+    if (n <= 1 && isTouch()) toastsExpanded = false;
     if (!n) { toastRegion.style.height = '0px'; toastRegion.style.width = '0px'; return; }
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const gap = TOAST_GAP_REM * rem;
+    const peek = TOAST_PEEK_REM * rem;
     const frontHeight = list[n - 1]._h;
     const expanded = toastsExpanded && n > 1;
     let offset = 0;
@@ -198,23 +204,28 @@
         toast.style.scale = '1';
         toast.style.opacity = '1';
         toast.style.pointerEvents = '';
-        offset += toast._h + TOAST_GAP;
+        offset += toast._h + gap;
       } else {
         toast.style.height = `${depth === 0 ? toast._h : frontHeight}px`;
-        toast.style.translate = `0 ${-Math.min(depth, 3) * TOAST_PEEK}px`;
+        toast.style.translate = `0 ${-Math.min(depth, 3) * peek}px`;
         toast.style.scale = String(1 - Math.min(depth, 3) * 0.06);
         toast.style.opacity = depth >= 3 ? '0' : String(1 - depth * 0.2);
         toast.style.pointerEvents = depth === 0 ? '' : 'none';
       }
     }
-    toastRegion.style.height = `${expanded ? offset - TOAST_GAP : frontHeight + Math.min(n - 1, 3) * TOAST_PEEK}px`;
+    toastRegion.style.height = `${expanded ? offset - gap : frontHeight + Math.min(n - 1, 3) * peek}px`;
     toastRegion.style.width = `${Math.max(...list.map((toast) => toast._w))}px`;
   }
 
-  toastRegion.addEventListener('mouseenter', () => { toastsExpanded = true; layoutToasts(); });
-  toastRegion.addEventListener('mouseleave', () => { toastsExpanded = false; layoutToasts(); });
+  toastRegion.addEventListener('pointerenter', (event) => { if (event.pointerType === 'touch') return; toastsExpanded = true; layoutToasts(); });
+  toastRegion.addEventListener('pointerleave', (event) => { if (event.pointerType === 'touch') return; toastsExpanded = false; layoutToasts(); });
   toastRegion.addEventListener('focusin', () => { toastsExpanded = true; layoutToasts(); });
   toastRegion.addEventListener('focusout', () => { toastsExpanded = false; layoutToasts(); });
+  toastRegion.addEventListener('click', (event) => {
+    if (!isTouch() || event.target.closest('.toast-close')) return;
+    toastsExpanded = !toastsExpanded;
+    layoutToasts();
+  });
 
   function dismissToast(toast) {
     if (!toast.isConnected || toast.classList.contains('leaving')) return;
@@ -234,7 +245,7 @@
 
     const icon = document.createElement('div');
     icon.className = 'toast-icon';
-    icon.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="${TOAST_ICONS[kind]}"/></svg>`;
+    icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${TOAST_ICONS[kind]}"/></svg>`;
 
     const content = document.createElement('div');
     content.className = 'toast-message';
@@ -244,7 +255,7 @@
     closeButton.className = 'toast-close';
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', 'Fechar notificação');
-    closeButton.innerHTML = '<svg viewBox="0 0 14 16" width="14" height="16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7.71 8.23l3.75 3.75-1.48 1.48-3.75-3.75-3.75 3.75L1 11.98l3.75-3.75L1 4.48 2.48 3l3.75 3.75L9.98 3l1.48 1.48-3.75 3.75z"/></svg>';
+    closeButton.innerHTML = '<svg viewBox="0 0 14 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7.71 8.23l3.75 3.75-1.48 1.48-3.75-3.75-3.75 3.75L1 11.98l3.75-3.75L1 4.48 2.48 3l3.75 3.75L9.98 3l1.48 1.48-3.75 3.75z"/></svg>';
     closeButton.addEventListener('click', () => dismissToast(toast));
 
     const progress = document.createElement('div');
@@ -271,12 +282,12 @@
         <h1>${hasVault ? 'Desbloqueie seus links.' : 'Seu cofre, no seu dispositivo.'}</h1>
         <p class="lede">${hasVault ? 'A senha mestra descriptografa o vault somente nesta sessão. Ela nunca é armazenada.' : 'Crie uma senha mestra para proteger seus links localmente. Sem contas, sem nuvem e sem rastreamento.'}</p>
         <form class="form-stack" data-form="${hasVault ? 'unlock' : 'setup'}" novalidate>
-          <div class="field"><label for="master-password">Senha mestra</label><input id="master-password" name="password" type="password" autocomplete="${hasVault ? 'current-password' : 'new-password'}" aria-describedby="auth-error" autofocus /></div>
+          <div class="field"><label for="master-password">Senha mestra</label><input id="master-password" name="password" type="password" autocomplete="${hasVault ? 'current-password' : 'new-password'}" aria-describedby="auth-error" ${isTouch() ? '' : 'autofocus'} /></div>
           ${hasVault ? '' : '<div class="field"><label for="confirm-password">Confirme a senha</label><input id="confirm-password" name="confirmation" type="password" autocomplete="new-password" aria-describedby="auth-error" /></div>'}
           <p class="form-error auth-error" id="auth-error" data-auth-error role="alert" aria-live="polite"></p>
           <button class="primary-button" type="submit">${hasVault ? 'Desbloquear vault' : 'Criar vault local'}</button>
         </form>
-        <div class="offline-note" style="padding-left:0;padding-right:0;margin-top:22px;"><span aria-hidden="true">●</span><span>Armazenamento local criptografado. Nenhum dado sai do Firefox.</span></div>
+        <div class="offline-note" style="padding-left:0;padding-right:0;margin-top:1.375rem;"><span aria-hidden="true">●</span><span>Armazenamento local criptografado. Nenhum dado sai do Firefox.</span></div>
       </div>
     </section>`;
   }
@@ -305,12 +316,12 @@
 
   function folderView(folder) {
     return `<div class="folder-back-row"><button class="secondary-button folder-back-button" data-action="back-to-folders" aria-label="Voltar para todas as pastas">← <span>Voltar às pastas</span></button><div class="button-row folder-management"><button class="quiet-button" data-action="rename-folder">Renomear pasta</button><button class="quiet-button" data-action="delete-folder">Excluir pasta</button></div></div><div class="content-topline"><div class="folder-heading"><p class="page-kicker">Pasta selecionada</p><h2>${escapeHtml(folder.name)}</h2></div><div class="button-row folder-actions"><button class="primary-button" data-action="open-add-links"><span class="button-symbol" aria-hidden="true">+</span> Adicionar links</button></div></div>
-      ${folder.links.length ? `<div class="button-row spread" style="margin-bottom:14px;"><span class="offline-note" style="padding:0;">Links salvos localmente · sem sincronização</span><button class="quiet-button" data-action="open-all">Abrir todos (${folder.links.length})</button></div><div class="link-list">${folder.links.map((link) => `<article class="link-item"><div class="link-main"><p class="link-title" title="${escapeHtml(link.title)}">${escapeHtml(link.title || link.url)}</p><code class="link-url" title="${escapeHtml(link.url)}">${escapeHtml(link.url)}</code></div><div class="link-actions"><div><small class="link-date">Salvo em ${formatDate(link.createdAt)}</small></div><div><button class="open-action" data-action="open-link" data-link-id="${link.id}">Abrir</button><button data-action="open-edit-link" data-link-id="${link.id}">Editar</button><button data-action="delete-link" data-link-id="${link.id}">Excluir</button></div></div></article>`).join('')}</div>` : `<div class="empty-state"><div><button class="empty-symbol empty-action" data-action="open-add-links" aria-label="Adicionar links" title="Adicionar links">+</button><h3>Esta pasta está vazia</h3><p>Clique no + para escolher uma aba aberta.</p></div></div>`}`;
+      ${folder.links.length ? `<div class="button-row spread" style="margin-bottom:0.875rem;"><span class="offline-note" style="padding:0;">Links salvos localmente · sem sincronização</span><button class="quiet-button" data-action="open-all">Abrir todos (${folder.links.length})</button></div><div class="link-list">${folder.links.map((link) => `<article class="link-item"><div class="link-main"><p class="link-title" title="${escapeHtml(link.title)}">${escapeHtml(link.title || link.url)}</p><code class="link-url" title="${escapeHtml(link.url)}">${escapeHtml(link.url)}</code></div><div class="link-actions"><div><small class="link-date">Salvo em ${formatDate(link.createdAt)}</small></div><div><button class="open-action" data-action="open-link" data-link-id="${link.id}">Abrir</button><button data-action="open-edit-link" data-link-id="${link.id}">Editar</button><button data-action="delete-link" data-link-id="${link.id}">Excluir</button></div></div></article>`).join('')}</div>` : `<div class="empty-state"><div><button class="empty-symbol empty-action" data-action="open-add-links" aria-label="Adicionar links" title="Adicionar links">+</button><h3>Esta pasta está vazia</h3><p>Clique no + para escolher uma aba aberta.</p></div></div>`}`;
   }
 
   function appView() {
     const folder = getFolder(session.selectedFolderId);
-    return `<div class="app-shell">${session.sidebarOpen ? '<div class="sidebar-overlay" data-action="toggle-sidebar" aria-hidden="true"></div>' : ''}${sidebar()}<section class="content"><div class="content-inner"><div class="button-row" style="margin-bottom:14px;"><button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="${session.sidebarOpen ? 'Fechar menu' : 'Abrir menu'}" aria-expanded="${session.sidebarOpen}">${session.sidebarOpen ? '×' : '☰'}</button><span class="offline-note" style="padding:0;">${totalLinks()} ${totalLinks() === 1 ? 'link salvo' : 'links salvos'} · vault criptografado</span></div>${folder ? folderView(folder) : foldersView()}</div></section></div>`;
+    return `<div class="app-shell">${session.sidebarOpen ? '<div class="sidebar-overlay" data-action="toggle-sidebar" aria-hidden="true"></div>' : ''}${sidebar()}<section class="content"><div class="content-inner"><div class="button-row" style="margin-bottom:0.875rem;"><button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="${session.sidebarOpen ? 'Fechar menu' : 'Abrir menu'}" aria-expanded="${session.sidebarOpen}">${session.sidebarOpen ? '×' : '☰'}</button><span class="offline-note" style="padding:0;">${totalLinks()} ${totalLinks() === 1 ? 'link salvo' : 'links salvos'} · vault criptografado</span></div>${folder ? folderView(folder) : foldersView()}</div></section></div>`;
   }
 
   function render() {
@@ -379,7 +390,7 @@
       const folder = getFolder(session.selectedFolderId);
       const savedUrls = new Set(folder?.links.map((link) => link.url) || []);
       session.tabs = session.tabs.filter((tab) => !savedUrls.has(tab.url));
-      modalShell('Adicionar links', 'Escolha abas com URLs válidas. A lista acompanha as mudanças nas abas abertas.', `<div class="button-row spread"><span class="offline-note" style="padding:0;">${session.tabs.length} ${session.tabs.length === 1 ? 'aba válida' : 'abas válidas'}</span><button class="secondary-button" type="button" data-action="add-all-tabs" ${session.tabs.length ? '' : 'disabled'}>Adicionar todas</button></div><div class="tab-list" aria-live="polite">${session.tabs.length ? session.tabs.map((tab) => `<div class="tab-row"><div><p class="tab-title" title="${escapeHtml(tab.title)}">${escapeHtml(tab.title || 'Sem título')}</p><code class="tab-url" title="${escapeHtml(tab.url)}">${escapeHtml(tab.url)}</code></div><button class="secondary-button" data-action="add-tab" data-tab-url="${encodeURIComponent(tab.url)}" data-tab-title="${encodeURIComponent(tab.title || tab.url)}">Adicionar</button></div>`).join('') : '<div class="empty-state" style="min-height:150px;"><div><div class="empty-symbol" aria-hidden="true">⌁</div><h3>Nenhuma aba válida encontrada</h3><p>Abra uma página HTTP, HTTPS ou FTP no Firefox para adicioná-la ao vault.</p></div></div>'}</div><div class="dialog-footer"><button type="button" class="quiet-button" data-action="close-modal">Fechar</button></div>`, '', true);
+      modalShell('Adicionar links', 'Escolha abas com URLs válidas. A lista acompanha as mudanças nas abas abertas.', `<div class="button-row spread"><span class="offline-note" style="padding:0;">${session.tabs.length} ${session.tabs.length === 1 ? 'aba válida' : 'abas válidas'}</span><button class="secondary-button" type="button" data-action="add-all-tabs" ${session.tabs.length ? '' : 'disabled'}>Adicionar todas</button></div><div class="tab-list" aria-live="polite">${session.tabs.length ? session.tabs.map((tab) => `<div class="tab-row"><div><p class="tab-title" title="${escapeHtml(tab.title)}">${escapeHtml(tab.title || 'Sem título')}</p><code class="tab-url" title="${escapeHtml(tab.url)}">${escapeHtml(tab.url)}</code></div><button class="secondary-button" data-action="add-tab" data-tab-url="${encodeURIComponent(tab.url)}" data-tab-title="${encodeURIComponent(tab.title || tab.url)}">Adicionar</button></div>`).join('') : '<div class="empty-state" style="min-height:9.375rem;"><div><div class="empty-symbol" aria-hidden="true">⌁</div><h3>Nenhuma aba válida encontrada</h3><p>Abra uma página HTTP, HTTPS ou FTP no Firefox para adicioná-la ao vault.</p></div></div>'}</div><div class="dialog-footer"><button type="button" class="quiet-button" data-action="close-modal">Fechar</button></div>`, '', true);
     }
   }
 
@@ -610,5 +621,35 @@
     showToast('Bloqueio automático atualizado.');
   });
 
+  function setupViewport() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    let maxHeight = vv.height;
+    let lastWidth = vv.width;
+    const update = () => {
+      if (!isTouch()) {
+        root.style.removeProperty('--app-h');
+        root.classList.remove('keyboard-open');
+        return;
+      }
+      if (Math.abs(vv.width - lastWidth) > 40) { maxHeight = vv.height; lastWidth = vv.width; }
+      maxHeight = Math.max(maxHeight, vv.height);
+      root.style.setProperty('--app-h', `${Math.round(vv.height)}px`);
+      root.classList.toggle('keyboard-open', vv.height < maxHeight * 0.8);
+    };
+    vv.addEventListener('resize', update);
+    coarseQuery.addEventListener?.('change', update);
+    update();
+  }
+
+  document.addEventListener('focusin', (event) => {
+    if (!isTouch()) return;
+    const field = event.target;
+    if (!field.matches?.('input, select, textarea')) return;
+    window.setTimeout(() => field.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320);
+  });
+
+  setupViewport();
   bootstrap();
 })();
