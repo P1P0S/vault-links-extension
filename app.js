@@ -6,6 +6,7 @@
   const PBKDF2_ITERATIONS = 310000;
   const AUTO_LOCK_DEFAULT = 30;
   const LARGE_OPEN_THRESHOLD = 5;
+  const IMPORT_MAX_CHARS = 5 * 1024 * 1024;
   const browserApi = globalThis.browser || globalThis.chrome || null;
   const sendRuntimeMessage = (message) => browserApi?.runtime?.sendMessage ? browserApi.runtime.sendMessage(message).catch(() => null) : Promise.resolve(null);
   const appRoot = document.querySelector('#app-root');
@@ -304,7 +305,7 @@
           ${folders.length ? folders.map((folder) => `<button class="${folder.id === session.selectedFolderId ? 'active' : ''}" data-action="select-folder" data-folder-id="${folder.id}"><span class="folder-label"><span aria-hidden="true">⌁</span><span>${escapeHtml(folder.name)}</span></span><span class="folder-count">${folder.links.length}</span></button>`).join('') : '<p class="offline-note">Crie sua primeira pasta para começar a salvar links.</p>'}
         </nav>
       </div>
-      <div class="sidebar-footer"><div class="offline-note"><span aria-hidden="true">◉</span><span>Offline por design. Seus dados ficam no perfil local.</span></div><button class="secondary-button" data-action="lock">Bloquear vault</button></div>
+      <div class="sidebar-footer"><div class="offline-note"><span aria-hidden="true">◉</span><span>Offline por design. Seus dados ficam no perfil local.</span></div><div class="backup-row"><button class="secondary-button" data-action="export-all">Exportar tudo</button><button class="secondary-button" data-action="import-all">Importar tudo</button></div><button class="secondary-button" data-action="lock">Bloquear vault</button></div>
     </aside>`;
   }
 
@@ -315,8 +316,9 @@
   }
 
   function folderView(folder) {
+    const toolbar = `<div class="folder-toolbar"><div class="button-row"><button class="quiet-button" data-action="import-folder">Importar</button><button class="quiet-button" data-action="export-folder">Exportar</button></div>${folder.links.length ? `<button class="quiet-button" data-action="open-all">Abrir todos (${folder.links.length})</button>` : ''}</div>`;
     return `<div class="folder-back-row"><button class="secondary-button folder-back-button" data-action="back-to-folders" aria-label="Voltar para todas as pastas">← <span>Voltar às pastas</span></button><div class="button-row folder-management"><button class="quiet-button" data-action="rename-folder">Renomear pasta</button><button class="quiet-button" data-action="delete-folder">Excluir pasta</button></div></div><div class="content-topline"><div class="folder-heading"><p class="page-kicker">Pasta selecionada</p><h2>${escapeHtml(folder.name)}</h2></div><div class="button-row folder-actions"><button class="primary-button" data-action="open-add-links"><span class="button-symbol" aria-hidden="true">+</span> Adicionar links</button></div></div>
-      ${folder.links.length ? `<div class="button-row spread" style="margin-bottom:0.875rem;"><span class="offline-note" style="padding:0;">Links salvos localmente · sem sincronização</span><button class="quiet-button" data-action="open-all">Abrir todos (${folder.links.length})</button></div><div class="link-list">${folder.links.map((link) => `<article class="link-item"><div class="link-main"><p class="link-title" title="${escapeHtml(link.title)}">${escapeHtml(link.title || link.url)}</p><code class="link-url" title="${escapeHtml(link.url)}">${escapeHtml(link.url)}</code></div><div class="link-actions"><div><small class="link-date">Salvo em ${formatDate(link.createdAt)}</small></div><div><button class="open-action" data-action="open-link" data-link-id="${link.id}">Abrir</button><button data-action="open-edit-link" data-link-id="${link.id}">Editar</button><button data-action="delete-link" data-link-id="${link.id}">Excluir</button></div></div></article>`).join('')}</div>` : `<div class="empty-state"><div><button class="empty-symbol empty-action" data-action="open-add-links" aria-label="Adicionar links" title="Adicionar links">+</button><h3>Esta pasta está vazia</h3><p>Clique no + para escolher uma aba aberta.</p></div></div>`}`;
+      ${toolbar}${folder.links.length ? `<div class="link-list">${folder.links.map((link) => `<article class="link-item"><div class="link-main"><p class="link-title" title="${escapeHtml(link.title)}">${escapeHtml(link.title || link.url)}</p><code class="link-url" title="${escapeHtml(link.url)}">${escapeHtml(link.url)}</code></div><div class="link-actions"><div><small class="link-date">Salvo em ${formatDate(link.createdAt)}</small></div><div><button class="open-action" data-action="open-link" data-link-id="${link.id}">Abrir</button><button data-action="open-edit-link" data-link-id="${link.id}">Editar</button><button data-action="delete-link" data-link-id="${link.id}">Excluir</button></div></div></article>`).join('')}</div>` : `<div class="empty-state"><div><button class="empty-symbol empty-action" data-action="open-add-links" aria-label="Adicionar links" title="Adicionar links">+</button><h3>Esta pasta está vazia</h3><p>Clique no + para escolher uma aba aberta.</p></div></div>`}`;
   }
 
   function appView() {
@@ -384,6 +386,9 @@
       modalShell('Renomear pasta', 'O nome é salvo dentro do vault criptografado.', `<form class="form-stack" data-form="rename-folder"><div class="field"><label for="folder-name">Nome da pasta</label><input id="folder-name" name="name" maxlength="60" required value="${escapeHtml(data.folder.name)}" autofocus /></div><p class="form-error" data-modal-error role="alert"></p><div class="dialog-footer"><button type="button" class="quiet-button" data-action="close-modal">Cancelar</button><button type="submit" class="primary-button">Salvar nome</button></div></form>`);
     } else if (type === 'edit-link') {
       modalShell('Editar link', 'Atualize o título ou a URL desta entrada.', `<form class="form-stack" data-form="edit-link"><div class="field"><label for="link-title">Título</label><input id="link-title" name="title" maxlength="180" required value="${escapeHtml(data.link.title)}" /></div><div class="field"><label for="link-url">URL</label><input id="link-url" name="url" type="url" required value="${escapeHtml(data.link.url)}" /></div><p class="form-error" data-modal-error role="alert"></p><div class="dialog-footer"><button type="button" class="quiet-button" data-action="close-modal">Cancelar</button><button type="submit" class="primary-button">Salvar alterações</button></div></form>`);
+    } else if (type === 'import') {
+      const single = data.scope === 'folder';
+      modalShell(single ? 'Importar pasta' : 'Importar tudo', single ? 'Escolha o arquivo exportado de uma pasta ou cole o conteúdo. Links repetidos são ignorados.' : 'Escolha um arquivo exportado ou cole o conteúdo. Pastas com o mesmo nome são mescladas.', `<form class="form-stack" data-form="import"><div class="button-row"><button type="button" class="secondary-button" data-action="pick-import-file">Escolher arquivo</button><input type="file" id="import-file" accept=".json,application/json" hidden /></div><div class="field"><label for="import-text">Conteúdo</label><textarea id="import-text" name="json" rows="8" spellcheck="false" placeholder="Cole aqui o JSON exportado"></textarea></div><p class="form-error" data-modal-error role="alert"></p><div class="dialog-footer"><button type="button" class="quiet-button" data-action="close-modal">Cancelar</button><button type="submit" class="primary-button">Importar</button></div></form>`);
     } else if (type === 'confirm') {
       modalShell(data.title, '', `<p class="confirm-copy">${data.message}</p><p class="form-error" data-modal-error role="alert"></p><form data-form="confirm-action"><div class="dialog-footer"><button type="button" class="quiet-button" data-action="close-modal">Cancelar</button><button type="submit" class="${data.danger ? 'danger-button' : 'primary-button'}">${data.confirmLabel || 'Confirmar'}</button></div></form>`);
     } else if (type === 'add-links') {
@@ -542,11 +547,113 @@
       if (!title || !isValidUrl(url)) { error.textContent = 'Informe um título e uma URL HTTP, HTTPS ou FTP válida.'; return; }
       if (folder.links.some((item) => item.id !== link.id && item.url === url)) { error.textContent = 'Esta URL já existe nesta pasta.'; return; }
       link.title = title; link.url = url; link.updatedAt = now(); folder.updatedAt = now(); await saveVault(); render(); closeModal(); showToast('Link atualizado.');
+    } else if (type === 'import') {
+      const scope = session.modal.data.scope;
+      const parsed = parseImport(String(data.get('json') || ''), scope);
+      if (parsed.error) { error.textContent = parsed.error; return; }
+      const backup = clone(session.vault.folders);
+      const { createdFolders, addedLinks, lastFolderId } = mergeImportedFolders(parsed.folders);
+      try {
+        await saveVault();
+      } catch {
+        session.vault.folders = backup;
+        error.textContent = 'Não foi possível salvar.';
+        return;
+      }
+      if (scope === 'folder') session.selectedFolderId = lastFolderId;
+      closeModal();
+      render();
+      const parts = [];
+      if (createdFolders) parts.push(plural(createdFolders, 'pasta', 'pastas'));
+      if (addedLinks) parts.push(plural(addedLinks, 'link', 'links'));
+      if (parts.length) showToast(`Importado: ${parts.join(' e ')}.`); else showToast('Nada novo para importar.', 'info');
     } else if (type === 'confirm-action') {
       const action = session.pendingAction;
       closeModal();
       if (action?.run) await action.run();
     }
+  }
+
+  const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const exportDate = () => new Date().toISOString().slice(0, 10);
+  const slugify = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pasta';
+  const exportFolderData = (folder) => ({ name: folder.name, links: folder.links.map(({ title, url, createdAt }) => ({ title, url, createdAt })) });
+
+  function downloadJson(filename, payload) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportAll() {
+    if (!session.vault.folders.length) { showToast('Nada para exportar.', 'info'); return; }
+    downloadJson(`vault-links-${exportDate()}.json`, { app: 'vault-links', type: 'vault', version: 1, exportedAt: new Date().toISOString(), folders: session.vault.folders.map(exportFolderData) });
+    showToast('Arquivo exportado.');
+  }
+
+  function exportFolder(folder) {
+    downloadJson(`vault-links-${slugify(folder.name)}-${exportDate()}.json`, { app: 'vault-links', type: 'folder', version: 1, exportedAt: new Date().toISOString(), folder: exportFolderData(folder) });
+    showToast('Pasta exportada.');
+  }
+
+  function sanitizeImportedFolder(raw) {
+    const name = String(raw?.name ?? '').trim().slice(0, 60);
+    if (!name || !Array.isArray(raw.links)) return null;
+    const seen = new Set();
+    const links = [];
+    raw.links.forEach((item) => {
+      const url = normalizeUrl(String(item?.url ?? ''));
+      if (!isValidUrl(url) || seen.has(url)) return;
+      seen.add(url);
+      links.push({ title: String(item?.title ?? '').trim().slice(0, 180) || url, url, createdAt: Number.isFinite(item?.createdAt) ? item.createdAt : now() });
+    });
+    return { name, links };
+  }
+
+  function parseImport(text, scope) {
+    if (!text.trim()) return { error: 'Escolha um arquivo ou cole o conteúdo.' };
+    if (text.length > IMPORT_MAX_CHARS) return { error: 'Arquivo grande demais.' };
+    let data;
+    try { data = JSON.parse(text); } catch { return { error: 'O conteúdo não é um JSON válido.' }; }
+    if (data?.app !== 'vault-links') return { error: 'Arquivo não reconhecido.' };
+    let rawFolders;
+    if (data.type === 'folder' && data.folder) rawFolders = [data.folder];
+    else if (data.type === 'vault' && Array.isArray(data.folders)) {
+      if (scope === 'folder') return { error: 'Este arquivo contém todas as pastas. Use “Importar tudo” no menu.' };
+      rawFolders = data.folders;
+    } else return { error: 'Arquivo não reconhecido.' };
+    const folders = rawFolders.map(sanitizeImportedFolder).filter(Boolean);
+    return folders.length ? { folders } : { error: 'Nenhuma pasta válida encontrada.' };
+  }
+
+  function mergeImportedFolders(incomingFolders) {
+    let createdFolders = 0;
+    let addedLinks = 0;
+    let lastFolderId = null;
+    incomingFolders.forEach((incoming) => {
+      let folder = session.vault.folders.find((item) => item.name.trim().toLocaleLowerCase() === incoming.name.toLocaleLowerCase());
+      if (!folder) {
+        folder = { id: uid('folder'), name: incoming.name, links: [], createdAt: now(), updatedAt: now() };
+        session.vault.folders.push(folder);
+        createdFolders += 1;
+      }
+      const existing = new Set(folder.links.map((link) => link.url));
+      incoming.links.forEach((link) => {
+        if (existing.has(link.url)) return;
+        existing.add(link.url);
+        folder.links.push({ id: uid('link'), title: link.title, url: link.url, createdAt: link.createdAt, updatedAt: now() });
+        addedLinks += 1;
+      });
+      folder.updatedAt = now();
+      lastFolderId = folder.id;
+    });
+    return { createdFolders, addedLinks, lastFolderId };
   }
 
   function askConfirmation(title, message, run, danger = false, confirmLabel = 'Confirmar') {
@@ -570,6 +677,9 @@
     }
     if (action === 'toggle-sidebar') { session.sidebarOpen = !session.sidebarOpen; render(); return; }
     if (action === 'lock') { lockVault(); return; }
+    if (action === 'export-all') { exportAll(); return; }
+    if (action === 'import-all') { openModal('import', { scope: 'all' }); return; }
+    if (action === 'pick-import-file') { dialogLayer.querySelector('#import-file')?.click(); return; }
     if (action === 'open-create-folder') { openModal('create-folder'); return; }
     if (action === 'select-folder' || action === 'open-folder') { session.selectedFolderId = target.dataset.folderId; session.sidebarOpen = false; render(); return; }
     if (action === 'back-to-folders') { session.selectedFolderId = null; render(); return; }
@@ -587,6 +697,10 @@
     } else if (action === 'delete-link' && folder) {
       const link = folder.links.find((item) => item.id === target.dataset.linkId); if (!link) return;
       askConfirmation('Excluir este link?', `“${escapeHtml(link.title)}” será removido desta pasta. Esta ação não pode ser desfeita.`, async () => { folder.links = folder.links.filter((item) => item.id !== link.id); folder.updatedAt = now(); await saveVault(); render(); showToast('Link excluído.'); }, true, 'Excluir link');
+    } else if (action === 'export-folder' && folder) {
+      exportFolder(folder);
+    } else if (action === 'import-folder' && folder) {
+      openModal('import', { scope: 'folder' });
     } else if (action === 'rename-folder' && folder) {
       openModal('rename-folder', { folder: clone(folder) });
     } else if (action === 'delete-folder' && folder) {
@@ -614,6 +728,14 @@
 
   // Expose no application data or keys; this helper only supports the visible setting in the shell.
   document.addEventListener('change', async (event) => {
+    if (event.target.matches?.('#import-file')) {
+      const file = event.target.files?.[0];
+      const field = dialogLayer.querySelector('#import-text');
+      if (!file || !field) return;
+      if (file.size > IMPORT_MAX_CHARS) { showToast('Arquivo grande demais.', 'error'); return; }
+      field.value = await file.text();
+      return;
+    }
     const select = event.target.closest('[data-autolock]');
     if (!select || !session.vault) return;
     session.vault.settings.autoLockMinutes = Number(select.value);
